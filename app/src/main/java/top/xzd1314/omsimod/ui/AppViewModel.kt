@@ -478,10 +478,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ library
 
-    fun removeEntry(entry: LibraryEntry) {
-        val entries = library.load().filterNot { it.id == entry.id }
-        library.save(entries)
-        update { it.copy(library = entries.sortedByDescending { it.createdAt }, snackbar = "已从角色库移除（不删除文件）") }
+    fun deleteEntry(entry: LibraryEntry) {
+        viewModelScope.launch {
+            update { it.copy(snackbar = "正在删除「${entry.character}」…") }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    var restored = 0
+                    val notes = mutableListOf<String>()
+                    val root = state.gameUri
+                    if (root != null) {
+                        runCatching { gameStore.uninstall(root, entry.id) }
+                            .onSuccess { restored = it }
+                            .onFailure { notes += "游戏目录未清理：${it.message}" }
+                    } else {
+                        notes += "尚未选择游戏目录，未清理游戏内文件"
+                    }
+                    val dir = File(entry.packageDir)
+                    if (dir.exists() && !dir.deleteRecursively()) notes += "本地人物包删除失败"
+                    val entries = library.load().filterNot { it.id == entry.id }
+                    library.save(entries)
+                    Triple(entries, restored, notes)
+                }
+            }
+            result.onSuccess { (entries, restored, notes) ->
+                val snack = buildString {
+                    append("已删除“${entry.character}”")
+                    if (restored > 0) append("，恢复 $restored 张地图的司机列表")
+                    if (notes.isNotEmpty()) append("；").append(notes.joinToString("；"))
+                }
+                update { it.copy(library = entries.sortedByDescending { item -> item.createdAt }, snackbar = snack) }
+            }.onFailure { error ->
+                update { it.copy(error = "删除失败：${error.message ?: "未知错误"}") }
+            }
+        }
     }
 
     fun shareEntry(context: Context, entry: LibraryEntry) {
@@ -589,7 +618,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun applyToGame() {
         val uri = state.gameUri
         if (uri == null) {
-            update { it.copy(error = "请先选择 openOMSI 内容目录") }
+            update { it.copy(error = "请先选择 OMSI 内容目录（含 maps 与 Humans）") }
             return
         }
         val entry = state.library.firstOrNull { it.id == state.selectedCharacterId }
@@ -602,12 +631,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             update { it.copy(error = "请至少选择一张地图") }
             return
         }
-        val characterDir = File(entry.packageDir, "Humans/${entry.character}")
+        val packageDir = File(entry.packageDir)
         update { it.copy(gameBusy = true, gameMessage = "正在安装到 Humans…", error = null) }
         viewModelScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    val relative = gameStore.install(uri, characterDir, entry.id)
+                    val relative = gameStore.install(uri, packageDir, entry.id)
                     val failed = ArrayList<String>()
                     maps.forEach { map ->
                         runCatching { gameStore.activate(uri, map, relative) }

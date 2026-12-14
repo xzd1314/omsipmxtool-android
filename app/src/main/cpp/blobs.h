@@ -13,6 +13,13 @@ static const unsigned char B10[] = {0, 40, 54, 52, 52, 47, 51, 40, 48, 50, 53, 6
 static const unsigned char B11[] = {0, 40, 62, 47, 57, 52, 53, 62, 6};
 static const unsigned char B12[] = {0, 54, 58, 47, 55, 6};
 static const unsigned char B13[] = {0, 54, 58, 47, 55, 4, 58, 55, 43, 51, 58, 6};
+static const unsigned char B14[] = {63,41,50,45,62,41,117,51,46,54};
+static const unsigned char B15[] = {54,52,63,62,55,117,56,61,60};
+static const unsigned char B16[] = {57,52,63,34,47,52,60,60,55,62,117,49,40,52,53};
+static const unsigned char B17[] = {19,46,54,58,53,40};
+static const unsigned char B18[] = {54,58,43,40};
+static const unsigned char B19[] = {63,41,50,45,62,41,40,117,47,35,47};
+static const unsigned char B20[] = {60,55,52,57,58,55,117,56,61,60};
 struct Blob { const unsigned char* data; int len; };
 static const Blob BLOBS[] = {{B0, sizeof(B0)}, {B1, sizeof(B1)}, {B2, sizeof(B2)}, {B3, sizeof(B3)}, {B4, sizeof(B4)}, {B5, sizeof(B5)}, {B6, sizeof(B6)}, {B7, sizeof(B7)}, {B8, sizeof(B8)}, {B9, sizeof(B9)}, {B10, sizeof(B10)}, {B11, sizeof(B11)}, {B12, sizeof(B12)}, {B13, sizeof(B13)}};
-static const int BLOB_COUNT = 14;
+static const int BLOB_COUNT = 21;

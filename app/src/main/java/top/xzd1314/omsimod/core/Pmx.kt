@@ -160,16 +160,16 @@ object Pmx {
     fun readMetadata(data: ByteArray): PmxMetadata {
         val r = ByteReader(data)
         if (!r.take(4).contentEquals(byteArrayOf(0x50, 0x4D, 0x58, 0x20))) {
-            throw ConversionException("Not a PMX file")
+            throw ConversionException("PMX 文件无效")
         }
         val version = r.f32raw()
         if (!(Math.abs(version - 2.0) < 1e-5 || Math.abs(version - 2.1) < 1e-5)) {
             throw ConversionException("Unsupported PMX version")
         }
         val headerSize = r.u8()
-        if (headerSize <= 0) throw ConversionException("Invalid PMX header")
+        if (headerSize <= 0) throw ConversionException("PMX 头部无效")
         val header = r.take(headerSize)
-        if (header.size < 8 || (header[0].toInt() and 0xFF) > 1) throw ConversionException("Invalid PMX header")
+        if (header.size < 8 || (header[0].toInt() and 0xFF) > 1) throw ConversionException("PMX 头部无效")
         val encoding = if ((header[0].toInt() and 0xFF) == 0) Charsets.UTF_16LE else Charsets.UTF_8
         fun readString(): String {
             val size = r.i32()
@@ -185,7 +185,7 @@ object Pmx {
     fun load(data: ByteArray): PmxModel {
         val r = ByteReader(data)
         if (!r.take(4).contentEquals(byteArrayOf(0x50, 0x4D, 0x58, 0x20))) {
-            throw ConversionException("Not a PMX file")
+            throw ConversionException("PMX 文件无效")
         }
         val version = r.f32raw()
         if (!(Math.abs(version - 2.0) < 1e-5 || Math.abs(version - 2.1) < 1e-5)) {
@@ -193,10 +193,10 @@ object Pmx {
         }
         val headerCount = r.u8()
         val header = r.take(headerCount)
-        if (header.size < 8) throw ConversionException("Invalid PMX header")
+        if (header.size < 8) throw ConversionException("PMX 头部无效")
         val encodingFlag = header[0].toInt() and 0xFF
         val additionalUv = header[1].toInt() and 0xFF
-        if (encodingFlag !in 0..1 || additionalUv > 4) throw ConversionException("Invalid PMX header")
+        if (encodingFlag !in 0..1 || additionalUv > 4) throw ConversionException("PMX 头部无效")
         r.encoding = if (encodingFlag == 0) Charsets.UTF_16LE else Charsets.UTF_8
         r.sizes = IntArray(6) { header[2 + it].toInt() and 0xFF }
         if (r.sizes.any { it != 1 && it != 2 && it != 4 }) throw ConversionException("Invalid PMX index size")

@@ -144,7 +144,7 @@ fun ConvertScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = 
             SectionCard(
                 title = "转换设置",
                 iconRes = R.drawable.ic_tune,
-                supporting = "角色标识与模型高度会写入 driver.hum",
+                supporting = "角色标识与模型高度会写入驱动配置",
             ) {
                 OutlinedTextField(
                     value = state.name,

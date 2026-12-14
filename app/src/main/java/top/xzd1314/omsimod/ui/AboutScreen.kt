@@ -64,7 +64,7 @@ fun AboutScreen(
                 KeyValueRow("最低版本", "Android 8.0（API 26）")
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "与桌面版共用同一套转换规则：13 部位骨架、O3D v1 写入、HUM 链接值、bodytoggle.json 分组。",
+                    "与桌面版共用同一套转换规则：13 部位骨架、O3D v1 写入、HUM 链接值、部件显隐分组。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -113,7 +113,7 @@ fun AboutScreen(
         item {
             SectionCard(title = "与桌面的差异", iconRes = R.drawable.ic_swap_horiz) {
                 Text(
-                    "手机端可以直接写入 Android 版 openOMSI 的内容目录：用 SAF 选中 openOMSI/OMSI 2 后，"
+                    "手机端可以直接写入 Android 版游戏的内容目录：用 SAF 选中内容根后，"
                         + "「游戏」页可扫描地图、安装人物、把角色写进各图 drivers.txt，也能一键恢复原司机。",
                     style = MaterialTheme.typography.bodyMedium,
                 )

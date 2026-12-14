@@ -72,7 +72,8 @@ fun GameScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = Mod
     ) {
         item {
             StatusBanner(
-                text = "手机版 openOMSI 把 OMSI 2 内容放在共享存储的 openOMSI/OMSI 2。选择这个包含 maps 与 Vehicles 的目录后，"
+                text = "选择包含 maps 与 Humans 的 OMSI 内容根即可——手机版 OMSI 内容根或 PC 版 omsi2 安装目录都支持。"
+                        + "选中该目录后，"
                     + "本应用可以安装人物并改写各图的 drivers.txt；改动前会把原始内容保存在应用内，可随时恢复。",
                 severity = BannerSeverity.NEUTRAL,
             )
@@ -86,7 +87,7 @@ fun GameScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = Mod
             ) {
                 if (state.gameUri == null) {
                     Text(
-                        "需要授予该文件夹的读写权限。若 openOMSI 尚未安装或还没复制 OMSI 2 内容，请先完成那一步。",
+                        "需要授予该文件夹的读写权限。若手机版尚未安装或还没复制 OMSI 2 内容，请先完成那一步。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -202,7 +203,7 @@ fun GameScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = Mod
                 SectionCard(
                     title = "写入游戏",
                     iconRes = R.drawable.ic_save,
-                    supporting = "先退出游戏，写入完成后完全重启 openOMSI",
+                    supporting = "先退出游戏，写入完成后完全重启游戏",
                 ) {
                     if (state.gameBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -257,7 +258,7 @@ fun GameScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = Mod
             ) {
                 Text(
                     "本应用可以直接写入游戏目录。若想手动改或分享给他人，导出 ZIP 后用 MT 管理器解压到内容根 "
-                        + "openOMSI/OMSI 2，再编辑 maps/<地图>/drivers.txt。MT 会保留 Humans/… 的目录层级，"
+                        + "游戏内容根下的 OMSI 2 目录，再编辑 maps/<地图>/drivers.txt。MT 会保留 Humans/… 的目录层级，"
                         + "也能按原编码保存文本（BOM 不丢），这是它比系统「文件」、ES、Solid 更稳的原因。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

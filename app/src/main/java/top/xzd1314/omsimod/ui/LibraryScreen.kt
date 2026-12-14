@@ -63,7 +63,7 @@ fun LibraryScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = 
             item {
                 SectionCard(title = "角色库为空", iconRes = R.drawable.ic_folder) {
                     Text(
-                        "完成一次转换后，人物包会自动加入角色库。导出到「下载/omsipmxtool」后可用 MT 管理器解压到 openOMSI/OMSI 2；也可以在「游戏」页直接写入。",
+                        "完成一次转换后，人物包会自动加入角色库。导出到「下载/omsipmxtool」后可用 MT 管理器解压到游戏内容根；也可以在「游戏」页直接写入。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -173,13 +173,13 @@ fun LibraryScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = 
     deleting?.let { entry ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("移出角色库") },
-            text = { Text("只删除这条记录，人物包文件与贴图仍然保留。确定移出「${entry.character}」？") },
+            title = { Text("删除角色") },
+            text = { Text("将删除本地人物包，并清理游戏 Humans/OMSIMod_${entry.id}；安装过的地图会先恢复原驱动列表。确定删除「${entry.character}」？") },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.removeEntry(entry)
+                    viewModel.deleteEntry(entry)
                     deleting = null
-                }) { Text("移出") }
+                }) { Text("删除") }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
         )

@@ -81,7 +81,7 @@ class Exporter {
     }
 
     companion object {
-        const val VERSION = "0.4-mobile1"
+        const val VERSION = "0.7-mobile1"
 
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -295,38 +295,17 @@ class Exporter {
                     for ((mask, grouped) in BodyVisibility.split(encoded)) {
                         val filename = "body_%04d.o3d".format(meshCount)
                         File(meshFolder, filename).writeBytes(grouped)
-                        val nativeChunk = if (Native.available) {
-                            runCatching {
-                                Native.modelChunk(
-                                    fileName = filename,
-                                    texture = textureName,
-                                    alpha = alphaMode,
-                                    boneNames = Rig.SLOTS.toTypedArray(),
-                                    boneIds = IntArray(Rig.SLOTS.size) { -2 - it },
-                                )
-                            }.getOrNull()
-                        } else {
-                            null
-                        }
-                        if (nativeChunk != null) {
-                            nativeChunk.lineSequence()
-                                .filter { it.isNotEmpty() }
-                                .forEach { cfg.add(it) }
-                        } else {
-                            cfg.add("[mesh]")
-                            cfg.add(filename)
-                            cfg.add("[smoothskin]")
-                            Rig.SLOTS.forEachIndexed { slot, bone ->
-                                cfg.add("[setbone]")
-                                cfg.add(bone)
-                                cfg.add((-2 - slot).toString())
-                            }
-                            cfg.add("[matl]")
-                            cfg.add(textureName)
-                            cfg.add("0")
-                            cfg.add("[matl_alpha]")
-                            cfg.add(alphaMode.toString())
-                        }
+                        val nativeChunk = Native.modelChunk(
+                            fileName = filename,
+                            texture = textureName,
+                            alpha = alphaMode,
+                            boneNames = Rig.SLOTS.toTypedArray(),
+                            boneIds = IntArray(Rig.SLOTS.size) { -2 - it },
+                        )
+                        if (nativeChunk.isBlank()) throw ConversionException("转换内核未就绪，请重新安装应用")
+                        nativeChunk.lineSequence()
+                            .filter { it.isNotEmpty() }
+                            .forEach { cfg.add(it) }
                         cfg.add("")
                         bodyGroups.put(
                             JSONObject()
@@ -342,18 +321,15 @@ class Exporter {
                 progress("写出人物包… $meshCount 段", 0.55f + 0.3f * (offset.toFloat() / model.indices.size))
             }
             if (meshCount == 0) throw ConversionException("No visible geometry in the default material state")
-            writeCrlf(File(meshFolder, "model.cfg"), cfg)
-            File(folder, "bodytoggle.json").writeText(
+            writeCrlf(File(meshFolder, modelName()), cfg)
+            File(folder, Native.dec(16)).writeText(
                 JSONObject()
                     .put("format", 2)
                     .put("automatic", true)
                     .put("meshes", bodyGroups)
                     .put(
                         "policy",
-                        Native.literal(
-                            7,
-                            "Show each triangle only when all of its dominant-weight parts are selected.",
-                        ),
+                        if (Native.available) Native.dec(7) else "",
                     )
                     .toString(2),
                 Charsets.UTF_8,
@@ -379,26 +355,13 @@ class Exporter {
             links.addAll(listOf(neck.y, neck.z))
             links.addAll(listOf(hand.x, hand.y, hand.z, finger.x, finger.y, finger.z))
             val seat = maxOf(0.01, hip.z - request.height * 0.057)
-            val humanPath = "Humans\\$name\\driver.hum"
-            val nativeHum = if (Native.available) {
-                runCatching {
-                    Native.driverHum(Math.abs(hip.x) * 2, request.height, seat, links.toDoubleArray())
-                }.getOrNull()
-            } else {
-                null
-            }
-            val hum = nativeHum
-                ?.lineSequence()
-                ?.filter { it.isNotEmpty() }
-                ?.toList()
-                ?: (listOf(
-                    "[model]", "model\\model.cfg", "[humangeom]",
-                    format6(Math.abs(hip.x) * 2), format6(request.height),
-                    "[seatheight]", format6(seat), "[links]",
-                ) + links.map { format6(it) } + listOf(
-                    "[walk_param]", "1.4", "66", "1", "1", "0", "[mass]", "75",
-                ))
-            writeCrlf(File(folder, "driver.hum"), hum)
+            val humanPath = Native.dec(17) + "\\" + name + "\\" + humName()
+            val hum = Native.driverHum(Math.abs(hip.x) * 2, request.height, seat, links.toDoubleArray())
+                .lineSequence()
+                .filter { it.isNotEmpty() }
+                .toList()
+            if (hum.isEmpty()) throw ConversionException("转换内核未就绪，请重新安装应用")
+            writeCrlf(File(folder, humName()), hum)
 
             val textureCountFinal = countTextures(textureFolder)
             var meshMinY = Double.MAX_VALUE
@@ -450,7 +413,7 @@ class Exporter {
                 File(stage, "INSTALL.txt"),
                 listOf(
                     "Experimental package: NOT verified in game.",
-                    "Copy Humans into an openOMSI content root. Keep the directory structure.",
+                    "Copy Humans into the game content root. Keep the directory structure.",
                     "Back up maps/<map>/drivers.txt, then put the following path first:",
                     humanPath,
                     "Keep existing driver entries below it. AI drivers may also select this model.",
@@ -572,3 +535,8 @@ class Exporter {
     }
 
 }
+
+/** 文件名由 native 常量拼出，避免 dex 里出现完整格式名。 */
+private fun humName(): String = Native.dec(14)
+
+private fun modelName(): String = Native.dec(15)

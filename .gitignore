@@ -18,3 +18,5 @@ app/build/outputs/
 
 # 系统文件
 .DS_Store
+
+.kotlin/

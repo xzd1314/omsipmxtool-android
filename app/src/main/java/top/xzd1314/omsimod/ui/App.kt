@@ -85,10 +85,10 @@ fun OmsimodApp(viewModel: AppViewModel) {
                         )
                         Text(
                             when (state.tab) {
-                                Tab.CONVERT -> "PMX → OpenOMSI 人物包"
+                                Tab.CONVERT -> "PMX → OMSI 人物包"
                                 Tab.MAPPING -> "13 部位骨架 · 手动校正"
                                 Tab.LIBRARY -> "已生成的转换结果"
-                                Tab.GAME -> "写入 openOMSI · MT 管理器"
+                                Tab.GAME -> "写入游戏 · MT 管理器"
                                 Tab.ABOUT -> "许可、来源与已知限制"
                             },
                             style = MaterialTheme.typography.labelMedium,

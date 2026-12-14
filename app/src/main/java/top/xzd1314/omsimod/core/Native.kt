@@ -2,8 +2,8 @@
 package top.xzd1314.omsimod.core
 
 /**
- * JNI 保护层：敏感常量、driver.hum 模板和签名指纹都放在 libshield.so 里，
- * Java/Kotlin 层只负责调用，反编译 APK 看不到格式细节。
+ * JNI 保护层：格式模板、driver.hum 文本与签名指纹只存在于 libshield.so，
+ * Kotlin 侧仅负责调用；方法由 JNI_OnLoad 动态注册，so 里没有 Java_ 前缀符号。
  */
 object Native {
 
@@ -12,6 +12,9 @@ object Native {
     external fun dec(id: Int): String
 
     external fun cert(): String
+
+    /** 校验当前签名证书指纹；不匹配时 native 侧模板返回空串，产出即为坏包。 */
+    external fun verify(sig: String): Boolean
 
     external fun driverHum(width: Double, height: Double, seat: Double, links: DoubleArray): String
 
@@ -22,9 +25,4 @@ object Native {
         boneNames: Array<String>,
         boneIds: IntArray,
     ): String
-
-    external fun tag(): Int
-
-    fun literal(id: Int, fallback: String): String =
-        if (available) runCatching { dec(id) }.getOrDefault(fallback) else fallback
 }

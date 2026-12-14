@@ -74,9 +74,19 @@ object Guard {
     }
 
     fun isTampered(context: Context): Boolean {
-        if (BuildConfig.DEBUG) return false
+        if (BuildConfig.DEBUG) {
+            // debug 包签名不同，只为让 native 模板可用，不做判定
+            if (Native.available) runCatching { Native.verify(RELEASE_CERT_SHA256) }
+            return false
+        }
         val actual = certificateSha256(context)
-        return actual.isNotEmpty() && actual != RELEASE_CERT_SHA256
+        if (actual.isEmpty()) return false
+        val ok = if (Native.available) {
+            runCatching { Native.verify(actual) }.getOrDefault(false)
+        } else {
+            actual == RELEASE_CERT_SHA256
+        }
+        return !ok
     }
 
     fun isUnderDebugger(): Boolean {
