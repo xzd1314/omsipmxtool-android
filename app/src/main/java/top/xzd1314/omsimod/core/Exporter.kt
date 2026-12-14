@@ -81,7 +81,7 @@ class Exporter {
     }
 
     companion object {
-        const val VERSION = "0.7.5-mobile1"
+        const val VERSION = "0.7.6-mobile1"
 
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")

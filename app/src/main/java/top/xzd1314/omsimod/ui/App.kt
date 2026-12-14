@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,6 +72,21 @@ fun OmsimodApp(viewModel: AppViewModel) {
     }
 
     BackHandler(enabled = state.tab != Tab.CONVERT) { viewModel.selectTab(Tab.CONVERT) }
+
+    state.crashTrace?.let { trace ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissCrash() },
+            title = { Text("上次崩溃的堆栈") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) { Text(trace, style = MaterialTheme.typography.bodySmall) }
+            },
+            confirmButton = { TextButton(onClick = { viewModel.dismissCrash() }) { Text("关闭") } },
+        )
+    }
 
     if (state.tampered) {
         AlertDialog(

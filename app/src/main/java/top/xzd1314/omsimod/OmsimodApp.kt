@@ -23,7 +23,10 @@ class OmsimodApp : Application() {
                     )
                 }
                 getSharedPreferences("omsimod", Context.MODE_PRIVATE)
-                    .edit().putBoolean("last_crash", true).apply()
+                    .edit()
+                    .putBoolean("last_crash", true)
+                    .putString("last_crash_trace", Log.getStackTraceString(error).take(6000))
+                    .apply()
             }
             previous?.uncaughtException(thread, error)
         }

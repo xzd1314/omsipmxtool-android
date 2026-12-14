@@ -95,6 +95,7 @@ data class UiState(
     val deviceCode: String = "",
     val authDialog: Boolean = false,
     val authBusy: Boolean = false,
+    val crashTrace: String? = null,
     val tampered: Boolean = false,
     val dynamicColor: Boolean = true,
     val rooted: Boolean = false,
@@ -146,11 +147,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val crashed = preferences.getBoolean("last_crash", false)
         if (crashed) {
             preferences.edit().putBoolean("last_crash", false).apply()
-            update {
-                it.copy(
-                    error = "上次启动时崩溃，已跳过自动扫描。日志：Android/data/top.xzd1314.omsimod/files/crash.log",
-                )
-            }
+            val trace = preferences.getString("last_crash_trace", null)
+            update { it.copy(crashTrace = trace, error = "上次启动时崩溃，已跳过自动扫描") }
         } else if (root != null) {
             rescanGame()
         }
@@ -565,6 +563,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun dismissCrash() = update { it.copy(crashTrace = null) }
+
     fun consumeSnackbar() = update { it.copy(snackbar = null) }
 
     fun dismissError() = update { it.copy(error = null) }
@@ -579,7 +579,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // -------------------------------------------------------------------- game
 
     fun pickGameRoot(uri: Uri) {
-        gameStore.rememberRoot(uri)
+        runCatching { gameStore.rememberRoot(uri) }
+            .onFailure { update { state -> state.copy(error = "无法保存目录授权：${it.message}") } }
         update {
             it.copy(
                 gameUri = uri,

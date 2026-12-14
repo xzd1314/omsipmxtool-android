@@ -20,8 +20,10 @@ namespace {
 constexpr unsigned char KEY = 0x5B;
 bool g_sigOk = false;
 
+constexpr int kBlobCount = (int) (sizeof(BLOBS) / sizeof(BLOBS[0]));
+
 std::string str(int id) {
-    if (id < 0 || id >= BLOB_COUNT) return std::string();
+    if (id < 0 || id >= kBlobCount) return std::string();
     const Blob& b = BLOBS[id];
     std::string out;
     out.reserve((size_t) b.len);
