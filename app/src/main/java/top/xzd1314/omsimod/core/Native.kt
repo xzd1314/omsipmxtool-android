@@ -15,6 +15,14 @@ object Native {
 
     external fun driverHum(width: Double, height: Double, seat: Double, links: DoubleArray): String
 
+    external fun modelChunk(
+        fileName: String,
+        texture: String,
+        alpha: Int,
+        boneNames: Array<String>,
+        boneIds: IntArray,
+    ): String
+
     external fun tag(): Int
 
     fun literal(id: Int, fallback: String): String =

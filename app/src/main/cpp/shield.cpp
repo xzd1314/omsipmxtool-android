@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 #include "blobs.h"
 
 static const unsigned char KEY = 0x5B;
@@ -61,4 +63,44 @@ Java_top_xzd1314_omsimod_core_Native_driverHum(
     off += snprintf(out + off, sizeof(out) - off,
                     "%s\n1.4\n66\n1\n1\n0\n%s\n75\n", walk, mass);
     return env->NewStringUTF(out);
+}
+
+static std::string jstr(JNIEnv* env, jstring value) {
+    if (!value) return std::string();
+    const char* raw = env->GetStringUTFChars(value, nullptr);
+    std::string out(raw ? raw : "");
+    if (raw) env->ReleaseStringUTFChars(value, raw);
+    return out;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_top_xzd1314_omsimod_core_Native_modelChunk(
+        JNIEnv* env, jclass, jstring fileName, jstring texture, jint alpha,
+        jobjectArray boneNames, jintArray boneIds) {
+    char mesh[32], smooth[32], setbone[32], matl[32], matlAlpha[32];
+    decodeAt(9, mesh, sizeof(mesh));
+    decodeAt(10, smooth, sizeof(smooth));
+    decodeAt(11, setbone, sizeof(setbone));
+    decodeAt(12, matl, sizeof(matl));
+    decodeAt(13, matlAlpha, sizeof(matlAlpha));
+
+    std::string out;
+    out += mesh; out += "\n"; out += jstr(env, fileName); out += "\n";
+    out += smooth; out += "\n";
+
+    jsize n = boneNames ? env->GetArrayLength(boneNames) : 0;
+    for (jsize i = 0; i < n; ++i) {
+        auto name = (jstring)env->GetObjectArrayElement(boneNames, i);
+        std::string bone = jstr(env, name);
+        if (name) env->DeleteLocalRef(name);
+        jint id = 0;
+        if (boneIds && i < env->GetArrayLength(boneIds)) {
+            env->GetIntArrayRegion(boneIds, i, 1, &id);
+        }
+        out += setbone; out += "\n"; out += bone; out += "\n";
+        out += std::to_string(id); out += "\n";
+    }
+    out += matl; out += "\n"; out += jstr(env, texture); out += "\n0\n";
+    out += matlAlpha; out += "\n"; out += std::to_string(alpha); out += "\n";
+    return env->NewStringUTF(out.c_str());
 }

@@ -295,19 +295,38 @@ class Exporter {
                     for ((mask, grouped) in BodyVisibility.split(encoded)) {
                         val filename = "body_%04d.o3d".format(meshCount)
                         File(meshFolder, filename).writeBytes(grouped)
-                        cfg.add("[mesh]")
-                        cfg.add(filename)
-                        cfg.add("[smoothskin]")
-                        Rig.SLOTS.forEachIndexed { slot, bone ->
-                            cfg.add("[setbone]")
-                            cfg.add(bone)
-                            cfg.add((-2 - slot).toString())
+                        val nativeChunk = if (Native.available) {
+                            runCatching {
+                                Native.modelChunk(
+                                    fileName = filename,
+                                    texture = textureName,
+                                    alpha = alphaMode,
+                                    boneNames = Rig.SLOTS.toTypedArray(),
+                                    boneIds = IntArray(Rig.SLOTS.size) { -2 - it },
+                                )
+                            }.getOrNull()
+                        } else {
+                            null
                         }
-                        cfg.add("[matl]")
-                        cfg.add(textureName)
-                        cfg.add("0")
-                        cfg.add("[matl_alpha]")
-                        cfg.add(alphaMode.toString())
+                        if (nativeChunk != null) {
+                            nativeChunk.lineSequence()
+                                .filter { it.isNotEmpty() }
+                                .forEach { cfg.add(it) }
+                        } else {
+                            cfg.add("[mesh]")
+                            cfg.add(filename)
+                            cfg.add("[smoothskin]")
+                            Rig.SLOTS.forEachIndexed { slot, bone ->
+                                cfg.add("[setbone]")
+                                cfg.add(bone)
+                                cfg.add((-2 - slot).toString())
+                            }
+                            cfg.add("[matl]")
+                            cfg.add(textureName)
+                            cfg.add("0")
+                            cfg.add("[matl_alpha]")
+                            cfg.add(alphaMode.toString())
+                        }
                         cfg.add("")
                         bodyGroups.put(
                             JSONObject()

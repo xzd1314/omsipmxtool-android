@@ -75,7 +75,7 @@ openOMSI 在 Android 上把内容放在共享存储：
 ## 加固实现（0.6）
 
 - **JNI 保护层**：`app/src/main/cpp/shield.cpp` 编译成 `libshield.so`（arm64-v8a / armeabi-v7a / x86_64），
-  里面保存 `driver.hum` 模板与格式常量、`bodytoggle.json` 的 policy 文案、release 签名指纹；
+  里面保存 `driver.hum`、`model.cfg` 模板与格式常量、`bodytoggle.json` 的 policy 文案、release 签名指纹；
   Kotlin 侧只调用 `Native.driverHum(...)` / `Native.cert()`，反编译看到的只是 JNI 方法名。
 - **字符串保护**：`core/Obf.kt` 把授权名单的主机名、域名、证书指纹以异或整数数组存放，运行时解码；
   `Allowlist` 的 URL 全部由解码结果拼接，dex 里搜不到明文。
