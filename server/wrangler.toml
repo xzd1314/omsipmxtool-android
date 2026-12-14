@@ -1,0 +1,12 @@
+name = "omsimod-license"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "omsimod"
+database_id = "把 wrangler d1 create 输出的 id 填这里"
+
+# 不要把 ADMIN_TOKEN / LICENSE_PUBLIC_KEY 写在这里，用：
+#   wrangler secret put ADMIN_TOKEN
+#   wrangler secret put LICENSE_PUBLIC_KEY
