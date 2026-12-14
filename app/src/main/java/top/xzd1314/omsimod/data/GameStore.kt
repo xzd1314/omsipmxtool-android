@@ -63,15 +63,15 @@ class GameStore(private val context: Context) {
 
     fun scan(uri: Uri): GameScan {
         val root = root(uri)
-        val mapsDir = root.findFile(Native.dec(18))
+        val mapsDir = root.findFile(Native.name(18))
             ?: throw ConversionException("所选目录里没有 maps 文件夹，请选择包含 maps 与 Vehicles 的 OMSI 内容目录")
         val state = loadState()
         val maps = (mapsDir.listFiles())
             .filter { it.isDirectory && it.name != null }
             .mapNotNull { directory ->
                 val name = directory.name ?: return@mapNotNull null
-                if (directory.findFile(Native.dec(20))?.isFile != true) return@mapNotNull null
-                val drivers = directory.findFile(Native.dec(19))
+                if (directory.findFile(Native.name(20))?.isFile != true) return@mapNotNull null
+                val drivers = directory.findFile(Native.name(19))
                 GameMap(
                     name = name,
                     applied = state.has(mapKey(uri, name)),
@@ -80,7 +80,7 @@ class GameStore(private val context: Context) {
             }
             .sortedBy { it.name.lowercase() }
         if (maps.isEmpty()) throw ConversionException("内容目录里没有找到地图（需要 地图目录/global 配置）")
-        val humans = root.findFile(Native.dec(17))?.listFiles()?.count { it.isDirectory } ?: 0
+        val humans = root.findFile(Native.name(17))?.listFiles()?.count { it.isDirectory } ?: 0
         return GameScan(maps, root.name ?: "内容目录", humans)
     }
 
@@ -95,8 +95,8 @@ class GameStore(private val context: Context) {
             ?: throw ConversionException("人物目录里没有 .hum 文件：${humanDir.absolutePath}")
 
         val root = root(rootUri)
-        val humans = root.findFile(Native.dec(17))?.takeIf { it.isDirectory }
-            ?: root.createDirectory(Native.dec(17))
+        val humans = root.findFile(Native.name(17))?.takeIf { it.isDirectory }
+            ?: root.createDirectory(Native.name(17))
             ?: throw ConversionException("无法创建角色目录")
         val targetName = "OMSIMod_$id"
         val target = humans.findFile(targetName)?.takeIf { it.isDirectory }
@@ -114,7 +114,7 @@ class GameStore(private val context: Context) {
                     "请确认目标目录可写。",
             )
         }
-        return Native.dec(17) + "\\" + targetName + "\\" + humFile.name
+        return Native.name(17) + "\\" + targetName + "\\" + humFile.name
     }
 
     /** 在人物包里找含 .hum 的那一层，兼容 Humans/<角色>/ 与直接是角色目录两种结构。 */
@@ -170,7 +170,7 @@ class GameStore(private val context: Context) {
 
     fun activate(rootUri: Uri, map: String, humanRelative: String) {
         val directory = mapDirectory(rootUri, map)
-        val drivers = directory.findFile(Native.dec(19))
+        val drivers = directory.findFile(Native.name(19))
         val current = drivers?.takeIf { it.isFile }?.let { readBytes(it) }
         val state = loadState()
         val key = mapKey(rootUri, map)
@@ -193,7 +193,7 @@ class GameStore(private val context: Context) {
         }
         state.put(key, record)
         saveState(state)
-        writeFile(directory, Native.dec(19), newBytes)
+        writeFile(directory, Native.name(19), newBytes)
     }
 
     /** 删除已安装角色：先把涉及的地图 drivers.txt 恢复，再删 Humans/OMSIMod_<id>。 */
@@ -215,7 +215,7 @@ class GameStore(private val context: Context) {
             if (!touched) continue
             runCatching { restore(rootUri, map) }.onSuccess { restored++ }
         }
-        root(rootUri).findFile(Native.dec(17))?.findFile(prefix)?.delete()
+        root(rootUri).findFile(Native.name(17))?.findFile(prefix)?.delete()
         return restored
     }
 
@@ -225,12 +225,12 @@ class GameStore(private val context: Context) {
         val key = mapKey(rootUri, map)
         val entry = state.optJSONObject(key)
             ?: throw ConversionException("地图 $map 没有本工具保存的备份")
-        val drivers = directory.findFile(Native.dec(19))
+        val drivers = directory.findFile(Native.name(19))
         drivers?.takeIf { it.isFile }?.let { readBytes(it) }
         if (entry.isNull("original_hex")) {
             drivers?.delete()
         } else {
-            writeFile(directory, Native.dec(19), hexToBytes(entry.getString("original_hex")))
+            writeFile(directory, Native.name(19), hexToBytes(entry.getString("original_hex")))
         }
         state.remove(key)
         saveState(state)
@@ -238,10 +238,10 @@ class GameStore(private val context: Context) {
 
     private fun mapDirectory(rootUri: Uri, map: String): DocumentFile {
         val root = root(rootUri)
-        val mapsDir = root.findFile(Native.dec(18)) ?: throw ConversionException("所选目录里没有 maps 文件夹")
+        val mapsDir = root.findFile(Native.name(18)) ?: throw ConversionException("所选目录里没有 maps 文件夹")
         val directory = mapsDir.findFile(map)?.takeIf { it.isDirectory }
             ?: throwsMap(map)
-        if (directory.findFile(Native.dec(20))?.isFile != true) throwsMap(map)
+        if (directory.findFile(Native.name(20))?.isFile != true) throwsMap(map)
         return directory
     }
 

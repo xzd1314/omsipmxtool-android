@@ -81,7 +81,7 @@ class Exporter {
     }
 
     companion object {
-        const val VERSION = "0.7.2-mobile1"
+        const val VERSION = "0.7.3-mobile1"
 
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -322,7 +322,7 @@ class Exporter {
             }
             if (meshCount == 0) throw ConversionException("No visible geometry in the default material state")
             writeCrlf(File(meshFolder, modelName()), cfg)
-            File(folder, Native.dec(16)).writeText(
+            File(folder, nativeName(16)).writeText(
                 JSONObject()
                     .put("format", 2)
                     .put("automatic", true)
@@ -537,6 +537,12 @@ class Exporter {
 }
 
 /** 文件名由 native 常量拼出，避免 dex 里出现完整格式名。 */
-private fun humName(): String = Native.dec(14)
+private fun nativeName(id: Int): String {
+    val value = Native.name(id)
+    if (value.isBlank()) throw ConversionException("转换内核未就绪，请重新安装应用")
+    return value
+}
 
-private fun modelName(): String = Native.dec(15)
+private fun humName(): String = nativeName(14)
+
+private fun modelName(): String = nativeName(15)

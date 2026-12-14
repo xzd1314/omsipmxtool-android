@@ -11,6 +11,9 @@ object Native {
 
     external fun dec(id: Int): String
 
+    /** 安全取串：native 不可用时返回空串而不是抛 UnsatisfiedLinkError。 */
+    fun name(id: Int): String = if (available) runCatching { dec(id) }.getOrDefault("") else ""
+
     external fun cert(): String
 
     /** 校验当前签名证书指纹；不匹配时 native 侧模板返回空串，产出即为坏包。 */

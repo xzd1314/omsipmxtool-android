@@ -141,7 +141,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             rooted = Guard.isRooted() || Guard.isEmulator(),
             selectedCharacterId = entries.firstOrNull()?.id,
         )
-        if (root != null) rescanGame()
+        val crashed = preferences.getBoolean("last_crash", false)
+        if (crashed) {
+            preferences.edit().putBoolean("last_crash", false).apply()
+            update {
+                it.copy(
+                    error = "上次启动时崩溃，已跳过自动扫描。日志：Android/data/top.xzd1314.omsimod/files/crash.log",
+                )
+            }
+        } else if (root != null) {
+            rescanGame()
+        }
         // 每次启动都弹一次：通过 / 未授权 / 连接失败
         update { it.copy(authDialog = true) }
         checkAuth()
