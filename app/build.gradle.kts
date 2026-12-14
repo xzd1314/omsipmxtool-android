@@ -16,12 +16,15 @@ android {
         versionName = "0.7.7-mobile1"
     }
 
+    val releaseKeystore = rootProject.file(System.getenv("OMSIMOD_KEYSTORE") ?: "keystore/omsimod-release.jks")
     signingConfigs {
-        create("release") {
-            storeFile = rootProject.file(System.getenv("OMSIMOD_KEYSTORE") ?: "keystore/omsimod-release.jks")
-            storePassword = System.getenv("OMSIMOD_STORE_PASS") ?: "omsimod-mobile"
-            keyAlias = System.getenv("OMSIMOD_KEY_ALIAS") ?: "omsimod"
-            keyPassword = System.getenv("OMSIMOD_KEY_PASS") ?: "omsimod-mobile"
+        if (releaseKeystore.isFile) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("OMSIMOD_STORE_PASS") ?: "omsimod-mobile"
+                keyAlias = System.getenv("OMSIMOD_KEY_ALIAS") ?: "omsimod"
+                keyPassword = System.getenv("OMSIMOD_KEY_PASS") ?: "omsimod-mobile"
+            }
         }
     }
 
@@ -30,7 +33,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseKeystore.isFile) signingConfigs.getByName("release") else null
         }
         debug {
             applicationIdSuffix = ".debug"
