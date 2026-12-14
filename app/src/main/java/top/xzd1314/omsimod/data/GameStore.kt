@@ -59,9 +59,22 @@ class GameStore(private val context: Context) {
     private fun mapKey(uri: Uri, map: String): String =
         sha256((uri.toString() + "|" + map).toByteArray(Charsets.UTF_8)).take(24)
 
+
+    /** 有「所有文件访问」时把 SAF 树转成真实路径，绕开 DocumentFile 的慢与不稳定。 */
+    fun realRoot(uri: Uri): File? {
+        if (!Environment.isExternalStorageManager()) return null
+        val id = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
+        val parts = id.split(":", limit = 2)
+        val base = if (parts[0] == "primary") Environment.getExternalStorageDirectory()
+        else File("/storage/" + parts[0])
+        val dir = File(base, parts.getOrElse(1) { "" })
+        return dir.takeIf { it.isDirectory }
+    }
+
     // -------------------------------------------------------------------- scan
 
     fun scan(uri: Uri): GameScan {
+        realRoot(uri)?.let { return scanFs(it, uri) }
         val root = root(uri)
         val mapsDir = root.findFile(Native.name(18))
             ?: throw ConversionException("所选目录里没有 maps 文件夹，请选择包含 maps 与 Vehicles 的 OMSI 内容目录")
@@ -94,6 +107,7 @@ class GameStore(private val context: Context) {
         val humFile = humanDir.listFiles()?.firstOrNull { it.isFile && it.extension.equals("hum", true) }
             ?: throw ConversionException("人物目录里没有 .hum 文件：${humanDir.absolutePath}")
 
+        realRoot(rootUri)?.let { return installFs(it, humanDir, humFile, id) }
         val root = root(rootUri)
         val humans = root.findFile(Native.name(17))?.takeIf { it.isDirectory }
             ?: root.createDirectory(Native.name(17))
@@ -169,6 +183,7 @@ class GameStore(private val context: Context) {
     // ---------------------------------------------------------------- activate
 
     fun activate(rootUri: Uri, map: String, humanRelative: String) {
+        realRoot(rootUri)?.let { return activateFs(rootUri, it, map, humanRelative) }
         val directory = mapDirectory(rootUri, map)
         val drivers = directory.findFile(Native.name(19))
         val current = drivers?.takeIf { it.isFile }?.let { readBytes(it) }
@@ -199,6 +214,7 @@ class GameStore(private val context: Context) {
     /** 删除已安装角色：先把涉及的地图 drivers.txt 恢复，再删 Humans/OMSIMod_<id>。 */
     fun uninstall(rootUri: Uri, id: String): Int {
         val prefix = "OMSIMod_$id"
+        val fsRoot = realRoot(rootUri)
         val state = loadState()
         val known = state.keys().asSequence().mapNotNull { state.optJSONObject(it)?.optString("map") }
             .filter { it.isNotEmpty() }.toSet()
@@ -215,11 +231,13 @@ class GameStore(private val context: Context) {
             if (!touched) continue
             runCatching { restore(rootUri, map) }.onSuccess { restored++ }
         }
-        root(rootUri).findFile(Native.name(17))?.findFile(prefix)?.delete()
+        if (fsRoot != null) File(File(fsRoot, Native.name(17)), prefix).deleteRecursively()
+        else root(rootUri).findFile(Native.name(17))?.findFile(prefix)?.delete()
         return restored
     }
 
     fun restore(rootUri: Uri, map: String) {
+        realRoot(rootUri)?.let { return restoreFs(rootUri, it, map) }
         val directory = mapDirectory(rootUri, map)
         val state = loadState()
         val key = mapKey(rootUri, map)
@@ -250,6 +268,70 @@ class GameStore(private val context: Context) {
     fun readBytes(document: DocumentFile): ByteArray =
         context.contentResolver.openInputStream(document.uri)?.use { it.readBytes() }
             ?: throw ConversionException("无法读取 ${document.name}")
+
+    // ------------------------------------------------------------- File 后端
+
+    private fun scanFs(root: File, uri: Uri): GameScan {
+        val mapsDir = File(root, Native.name(18))
+        if (!mapsDir.isDirectory) throw ConversionException("所选目录里没有 maps 文件夹")
+        val state = loadState()
+        val maps = (mapsDir.listFiles() ?: emptyArray())
+            .filter { it.isDirectory && File(it, Native.name(20)).isFile }
+            .map { GameMap(it.name, state.has(mapKey(uri, it.name)), File(it, Native.name(19)).isFile) }
+            .sortedBy { it.name.lowercase() }
+        if (maps.isEmpty()) throw ConversionException("内容目录里没有找到地图")
+        val humansDir = File(root, Native.name(17))
+        return GameScan(maps, root.name ?: "内容目录", humansDir.listFiles()?.count { it.isDirectory } ?: 0)
+    }
+
+    private fun installFs(root: File, humanDir: File, humFile: File, id: String): String {
+        val targetName = "OMSIMod_$id"
+        val humans = File(root, Native.name(17)).apply { mkdirs() }
+        val target = File(humans, targetName)
+        if (target.exists()) target.deleteRecursively()
+        humanDir.copyRecursively(target, overwrite = true)
+        if (!File(target, humFile.name).isFile) {
+            humFile.copyTo(File(target, humFile.name), overwrite = true)
+        }
+        if (!File(target, humFile.name).isFile) throw ConversionException("写入 $targetName 失败，请检查存储权限")
+        return (Native.name(17) + "\\" + targetName + "\\" + humFile.name)
+    }
+
+    private fun activateFs(rootUri: Uri, root: File, map: String, relative: String) {
+        val dir = File(File(root, Native.name(18)), map)
+        val file = File(dir, Native.name(19))
+        val current = if (file.isFile) file.readBytes() else null
+        val state = loadState()
+        val key = mapKey(rootUri, map)
+        val entry = state.optJSONObject(key)
+        val original = when {
+            entry == null -> current
+            entry.isNull("original_hex") -> null
+            else -> hexToBytes(entry.getString("original_hex"))
+        }
+        val newBytes = prependDriver(original, relative)
+        val record = JSONObject()
+            .put("original_hex", original?.let { bytesToHex(it) } ?: JSONObject.NULL)
+            .put("applied_hash", sha256(newBytes))
+            .put("map", map)
+            .put("target", relative)
+        if (entry?.optJSONArray("targets") != null) record.put("targets", entry.getJSONArray("targets"))
+        else record.put("targets", org.json.JSONArray().put(relative))
+        state.put(key, record)
+        saveState(state)
+        file.writeBytes(newBytes)
+    }
+
+    private fun restoreFs(rootUri: Uri, root: File, map: String) {
+        val state = loadState()
+        val key = mapKey(rootUri, map)
+        val entry = state.optJSONObject(key) ?: throw ConversionException("地图 $map 没有备份")
+        val file = File(File(root, Native.name(18)), map).let { File(it, Native.name(19)) }
+        if (entry.isNull("original_hex")) file.delete()
+        else file.writeBytes(hexToBytes(entry.getString("original_hex")))
+        state.remove(key)
+        saveState(state)
+    }
 
     // ------------------------------------------------------------------ helpers
 

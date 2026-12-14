@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package top.xzd1314.omsimod.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -70,6 +75,27 @@ fun GameScreen(state: UiState, viewModel: AppViewModel, modifier: Modifier = Mod
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            val granted = remember { Environment.isExternalStorageManager() }
+            if (!granted) {
+                SectionCard(title = "存储权限", iconRes = R.drawable.ic_folder, supporting = "未授予「所有文件访问」") {
+                    Text(
+                        "授予后可直接按真实路径读写 omsi2 目录，速度和稳定性都优于系统文件选择器。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + context.packageName),
+                        )
+                        runCatching { context.startActivity(intent) }
+                    }) { Text("去授权") }
+                }
+            }
+        }
+
         item {
             StatusBanner(
                 text = "选择包含 maps 与 Humans 的 OMSI 内容根即可——手机版 OMSI 内容根或 PC 版 omsi2 安装目录都支持。"

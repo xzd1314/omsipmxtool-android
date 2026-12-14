@@ -17,6 +17,11 @@ class OmsimodApp : Application() {
                 File(dir, "crash.log").appendText(
                     "\n==== ${System.currentTimeMillis()} ====\n" + Log.getStackTraceString(error),
                 )
+                runCatching {
+                    File("/storage/emulated/0/Download/omsipmxtool-crash.log").appendText(
+                        "\n==== ${System.currentTimeMillis()} ====\n" + Log.getStackTraceString(error),
+                    )
+                }
                 getSharedPreferences("omsimod", Context.MODE_PRIVATE)
                     .edit().putBoolean("last_crash", true).apply()
             }
