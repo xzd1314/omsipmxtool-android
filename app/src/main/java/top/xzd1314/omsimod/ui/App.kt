@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +67,16 @@ fun OmsimodApp(viewModel: AppViewModel) {
     }
 
     BackHandler(enabled = state.tab != Tab.CONVERT) { viewModel.selectTab(Tab.CONVERT) }
+
+    if (state.tampered) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("签名校验失败") },
+            text = { Text("当前安装包的签名与官方版本不一致，可能已被重新打包。请卸载后安装官方版本。") },
+            confirmButton = {},
+            dismissButton = {},
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),

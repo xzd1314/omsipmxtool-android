@@ -95,6 +95,7 @@ data class UiState(
     val deviceCode: String = "",
     val authDialog: Boolean = false,
     val authBusy: Boolean = false,
+    val tampered: Boolean = false,
     val dynamicColor: Boolean = true,
     val rooted: Boolean = false,
 )
@@ -137,6 +138,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             gameUri = root,
             gameRootName = root?.let { gameStore.rootName(it) } ?: "",
             deviceCode = Guard.deviceId(application),
+            tampered = Guard.isTampered(application),
             dynamicColor = preferences.getBoolean("dynamic_color", true),
             rooted = Guard.isRooted() || Guard.isEmulator(),
             selectedCharacterId = entries.firstOrNull()?.id,
