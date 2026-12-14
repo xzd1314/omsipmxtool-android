@@ -12,8 +12,8 @@ android {
         applicationId = "top.xzd1314.omsimod"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.7.6-mobile1"
+        versionCode = 13
+        versionName = "0.7.7-mobile1"
     }
 
     signingConfigs {

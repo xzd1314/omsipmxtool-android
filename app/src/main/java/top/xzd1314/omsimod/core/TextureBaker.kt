@@ -118,13 +118,13 @@ object TextureBaker {
                     pixels[index] = when (bytesPerPixel) {
                         1 -> grayValue(data[cursor].toInt() and 0xFF)
                         3 -> 0xFF000000.toInt() or
-                            ((data[cursor].toInt() and 0xFF) shl 16) or
+                            ((data[cursor + 2].toInt() and 0xFF) shl 16) or
                             ((data[cursor + 1].toInt() and 0xFF) shl 8) or
-                            (data[cursor + 2].toInt() and 0xFF)
+                            (data[cursor].toInt() and 0xFF)
                         else -> ((data[cursor + 3].toInt() and 0xFF) shl 24) or
-                            ((data[cursor].toInt() and 0xFF) shl 16) or
+                            ((data[cursor + 2].toInt() and 0xFF) shl 16) or
                             ((data[cursor + 1].toInt() and 0xFF) shl 8) or
-                            (data[cursor + 2].toInt() and 0xFF)
+                            (data[cursor].toInt() and 0xFF)
                     }
                     cursor += bytesPerPixel
                 }
@@ -164,13 +164,13 @@ object TextureBaker {
         private fun readPixel(data: ByteArray, offset: Int, bytes: Int): Int = when (bytes) {
             1 -> grayValue(data[offset].toInt() and 0xFF)
             3 -> 0xFF000000.toInt() or
-                ((data[offset].toInt() and 0xFF) shl 16) or
+                ((data[offset + 2].toInt() and 0xFF) shl 16) or
                 ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                (data[offset + 2].toInt() and 0xFF)
+                (data[offset].toInt() and 0xFF)
             else -> ((data[offset + 3].toInt() and 0xFF) shl 24) or
-                ((data[offset].toInt() and 0xFF) shl 16) or
+                ((data[offset + 2].toInt() and 0xFF) shl 16) or
                 ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                (data[offset + 2].toInt() and 0xFF)
+                (data[offset].toInt() and 0xFF)
         }
 
         private fun grayValue(value: Int) =
