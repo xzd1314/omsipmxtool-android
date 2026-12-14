@@ -99,7 +99,9 @@ object TextureBaker {
             val idLength = data[0].toInt() and 0xFF
             val colorMapType = data[1].toInt() and 0xFF
             val imageType = data[2].toInt() and 0xFF
-            if (colorMapType != 0) throw ConversionException("不支持带调色板的 TGA 贴图")
+            if (colorMapType != 0 && imageType != 1 && imageType != 9) {
+                throw ConversionException("不支持该调色板 TGA")
+            }
             val width = littleShort(data, 12)
             val height = littleShort(data, 14)
             val bits = data[16].toInt() and 0xFF
@@ -109,14 +111,20 @@ object TextureBaker {
             val base = 18 + idLength
             val pixels = IntArray(width * height)
             val bytesPerPixel = bits / 8
+            if ((imageType == 1 || imageType == 9) && colorMapType == 1) {
+                return decodeIndexed(data, width, height, bits, base, topDown)
+            }
             if (imageType == 2 || imageType == 3) {
                 if (imageType == 3 && bits != 8) throw ConversionException("不支持该灰度 TGA 位深")
-                if (imageType == 2 && bits != 24 && bits != 32) throw ConversionException("不支持该 TGA 位深")
+                if (imageType == 2 && bits != 16 && bits != 24 && bits != 32) {
+                    throw ConversionException("不支持该 TGA 位深")
+                }
                 var cursor = base
                 for (index in pixels.indices) {
                     if (cursor + bytesPerPixel > data.size) throw ConversionException("TGA 数据被截断")
                     pixels[index] = when (bytesPerPixel) {
                         1 -> grayValue(data[cursor].toInt() and 0xFF)
+                        2 -> rgb555(littleShort(data, cursor))
                         3 -> 0xFF000000.toInt() or
                             ((data[cursor + 2].toInt() and 0xFF) shl 16) or
                             ((data[cursor + 1].toInt() and 0xFF) shl 8) or
@@ -173,6 +181,91 @@ object TextureBaker {
                 (data[offset].toInt() and 0xFF)
         }
 
+        private fun rgb555(value: Int): Int {
+            val r = (value ushr 10) and 0x1F
+            val g = (value ushr 5) and 0x1F
+            val b = value and 0x1F
+            return 0xFF000000.toInt() or
+                (((r shl 3) or (r ushr 2)) shl 16) or
+                (((g shl 3) or (g ushr 2)) shl 8) or
+                ((b shl 3) or (b ushr 2))
+        }
+
+        /** 索引色 TGA（类型 1/9），调色板项支持 15/16/24/32 位。 */
+        private fun decodeIndexed(
+            data: ByteArray,
+            width: Int,
+            height: Int,
+            bits: Int,
+            base: Int,
+            topDown: Boolean,
+        ): Bitmap {
+            val first = littleShort(data, 3)
+            val length = littleShort(data, 5)
+            val entryBits = data[7].toInt() and 0xFF
+            val entryBytes = (entryBits + 7) / 8
+            if (entryBytes !in 2..4 || length <= 0) throw ConversionException("TGA 调色板无效")
+            val palette = IntArray(length)
+            var cursor = base
+            for (i in 0 until length) {
+                if (cursor + entryBytes > data.size) throw ConversionException("TGA 调色板被截断")
+                palette[i] = when (entryBytes) {
+                    2 -> rgb555(littleShort(data, cursor))
+                    3 -> 0xFF000000.toInt() or
+                        ((data[cursor + 2].toInt() and 0xFF) shl 16) or
+                        ((data[cursor + 1].toInt() and 0xFF) shl 8) or
+                        (data[cursor].toInt() and 0xFF)
+                    else -> ((data[cursor + 3].toInt() and 0xFF) shl 24) or
+                        ((data[cursor + 2].toInt() and 0xFF) shl 16) or
+                        ((data[cursor + 1].toInt() and 0xFF) shl 8) or
+                        (data[cursor].toInt() and 0xFF)
+                }
+                cursor += entryBytes
+            }
+            val pixels = IntArray(width * height)
+            val indexBytes = bits / 8
+            if (indexBytes != 1 && indexBytes != 2) throw ConversionException("不支持的索引位深：$bits")
+            fun colorAt(offset: Int): Int {
+                val index = if (indexBytes == 1) data[offset].toInt() and 0xFF else littleShort(data, offset)
+                val slot = index - first
+                if (slot < 0 || slot >= palette.size) return 0
+                return palette[slot]
+            }
+            var at = cursor
+            var index = 0
+            val imageType = data[2].toInt() and 0xFF
+            if (imageType == 9) {
+                while (index < pixels.size) {
+                    if (at >= data.size) throw ConversionException("TGA 数据被截断")
+                    val packet = data[at].toInt() and 0xFF
+                    at++
+                    val count = (packet and 0x7F) + 1
+                    if (packet and 0x80 != 0) {
+                        val color = colorAt(at)
+                        at += indexBytes
+                        repeat(count) { if (index < pixels.size) pixels[index++] = color }
+                    } else {
+                        repeat(count) {
+                            if (index < pixels.size) {
+                                pixels[index++] = colorAt(at)
+                                at += indexBytes
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (i in pixels.indices) {
+                    if (at + indexBytes > data.size) throw ConversionException("TGA 数据被截断")
+                    pixels[i] = colorAt(at)
+                    at += indexBytes
+                }
+            }
+            if (!topDown) flipVertically(pixels, width, height)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            return bitmap
+        }
+
         private fun grayValue(value: Int) =
             0xFF000000.toInt() or (value shl 16) or (value shl 8) or value
 
@@ -199,12 +292,45 @@ object TextureBaker {
             }
             val height = intAt(data, 12)
             val width = intAt(data, 16)
-            val fourCC = String(data, 84, 4, Charsets.US_ASCII)
+            var fourCC = String(data, 84, 4, Charsets.US_ASCII)
+            var payload = 128
+            if (fourCC == "DX10") {
+                val dxgi = intAt(data, 128)
+                fourCC = when (dxgi) {
+                    71, 72 -> "DXT1"
+                    74 -> "DXT3"
+                    77, 78 -> "DXT5"
+                    80 -> "BC4"
+                    83 -> "BC5"
+                    98 -> "BC7"
+                    else -> throw ConversionException("不支持的 DDS DXGI 格式：$dxgi")
+                }
+                payload = 148
+            }
             if (width <= 0 || height <= 0) throw ConversionException("DDS 尺寸无效")
+            val nativeFormat = when (fourCC) {
+                "DXT1" -> 1
+                "DXT3" -> 2
+                "DXT5" -> 3
+                "BC4", "ATI1" -> 4
+                "BC5", "ATI2" -> 5
+                "BC7" -> 6
+                else -> 0
+            }
+            if (nativeFormat != 0 && Native.available) {
+                val pixels = runCatching {
+                    Native.decodeBc(data, payload, width, height, nativeFormat)
+                }.getOrNull()
+                if (pixels != null && pixels.size == width * height) {
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+                    return bitmap
+                }
+            }
             val blocksWide = (width + 3) / 4
             val blocksHigh = (height + 3) / 4
             val pixels = IntArray(width * height)
-            var offset = 128
+            var offset = payload
             for (by in 0 until blocksHigh) {
                 for (bx in 0 until blocksWide) {
                     when (fourCC) {

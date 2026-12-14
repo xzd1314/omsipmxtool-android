@@ -14,11 +14,65 @@
 #include <fcntl.h>
 #include <sys/time.h>
 #include "blobs.h"
+#define BCDEC_IMPLEMENTATION
+#include "bcdec.h"
 
 namespace {
 
 constexpr unsigned char KEY = 0x5B;
 bool g_sigOk = false;
+
+// DDS(BC1/2/3/4/5/7) 解码：bcdec 单头文件，块解码后按行打包成 ARGB
+jintArray n_decodeBc(JNIEnv* env, jclass, jbyteArray data, jint offset, jint width, jint height, jint format) {
+    if (!data || width <= 0 || height <= 0) return nullptr;
+    jsize total = env->GetArrayLength(data);
+    jbyte* raw = env->GetByteArrayElements(data, nullptr);
+    if (!raw) return nullptr;
+    std::vector<unsigned char> rgba((size_t) width * height * 4, 255);
+    const int blocksW = (width + 3) / 4, blocksH = (height + 3) / 4;
+    int pos = offset;
+    for (int by = 0; by < blocksH; ++by) {
+        for (int bx = 0; bx < blocksW; ++bx) {
+            const int blockBytes = (format == 4) ? 8 : 16;
+            if (pos + blockBytes > total) { env->ReleaseByteArrayElements(data, raw, JNI_ABORT); return nullptr; }
+            unsigned char block[64];
+            const void* src = raw + pos;
+            switch (format) {
+                case 1: bcdec_bc1(src, block, 16); break;
+                case 2: bcdec_bc2(src, block, 16); break;
+                case 3: bcdec_bc3(src, block, 16); break;
+                case 4: bcdec_bc4(src, block, 4); break;   // 单通道
+                case 5: bcdec_bc5(src, block, 8); break;   // 双通道
+                case 6: bcdec_bc7(src, block, 16); break;
+                default: env->ReleaseByteArrayElements(data, raw, JNI_ABORT); return nullptr;
+            }
+            const int ch = (format == 4) ? 1 : (format == 5 ? 2 : 4);
+            for (int y = 0; y < 4; ++y) {
+                int py = by * 4 + y;
+                if (py >= height) break;
+                for (int x = 0; x < 4; ++x) {
+                    int px = bx * 4 + x;
+                    if (px >= width) break;
+                    unsigned char* dst = &rgba[((size_t) py * width + px) * 4];
+                    const unsigned char* s4 = &block[(y * 4 + x) * ch];
+                    if (ch == 1) { dst[0] = dst[1] = dst[2] = s4[0]; dst[3] = 255; }
+                    else if (ch == 2) { dst[0] = s4[0]; dst[1] = s4[1]; dst[2] = 0; dst[3] = 255; }
+                    else { dst[0] = s4[0]; dst[1] = s4[1]; dst[2] = s4[2]; dst[3] = s4[3]; }
+                }
+            }
+            pos += blockBytes;
+        }
+    }
+    env->ReleaseByteArrayElements(data, raw, JNI_ABORT);
+    jintArray out = env->NewIntArray(width * height);
+    if (!out) return nullptr;
+    std::vector<jint> argb((size_t) width * height);
+    for (size_t i = 0; i < argb.size(); ++i) {
+        argb[i] = ((jint) rgba[i*4+3] << 24) | ((jint) rgba[i*4] << 16) | ((jint) rgba[i*4+1] << 8) | rgba[i*4+2];
+    }
+    env->SetIntArrayRegion(out, 0, width * height, argb.data());
+    return out;
+}
 
 constexpr int kBlobCount = (int) (sizeof(BLOBS) / sizeof(BLOBS[0]));
 
@@ -147,6 +201,12 @@ jstring n_modelChunk(JNIEnv* env, jclass, jstring fileName, jstring texture, jin
 
 JNI_FN(dec)(JNIEnv* env, jclass, jint id) { return n_dec(env, nullptr, id); }
 JNI_FN(cert)(JNIEnv* env, jclass) { return n_cert(env, nullptr); }
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_top_xzd1314_omsimod_core_Native_decodeBc(
+        JNIEnv* env, jclass, jbyteArray data, jint offset, jint width, jint height, jint format) {
+    return n_decodeBc(env, nullptr, data, offset, width, height, format);
+}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_top_xzd1314_omsimod_core_Native_verify(JNIEnv* env, jclass, jstring sig) {

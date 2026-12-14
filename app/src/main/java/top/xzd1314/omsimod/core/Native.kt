@@ -16,6 +16,9 @@ object Native {
 
     external fun cert(): String
 
+    /** 解 BC1/2/3/4/5/7 压缩块，返回 ARGB 像素；失败返回 null。 */
+    external fun decodeBc(data: ByteArray, offset: Int, width: Int, height: Int, format: Int): IntArray?
+
     /** 校验当前签名证书指纹；不匹配时 native 侧模板返回空串，产出即为坏包。 */
     external fun verify(sig: String): Boolean
 
