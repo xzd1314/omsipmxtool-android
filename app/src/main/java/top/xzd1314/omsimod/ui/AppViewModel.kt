@@ -95,6 +95,7 @@ data class UiState(
     val deviceCode: String = "",
     val authDialog: Boolean = false,
     val authBusy: Boolean = false,
+    val authChecked: Boolean = false,
     val crashTrace: String? = null,
     val tampered: Boolean = false,
     val dynamicColor: Boolean = true,
@@ -149,8 +150,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             preferences.edit().putBoolean("last_crash", false).apply()
             val trace = preferences.getString("last_crash_trace", null)
             update { it.copy(crashTrace = trace, error = "上次启动时崩溃，已跳过自动扫描") }
-        } else if (root != null) {
-            rescanGame()
         }
         // 每次启动都弹一次：通过 / 未授权 / 连接失败
         update { it.copy(authDialog = true) }
@@ -161,6 +160,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         state = block(state)
     }
 
+    /** 未授权时拦截全部功能：弹出授权对话框并返回 false。 */
+    private fun requireAuth(): Boolean {
+        val message = when (state.auth) {
+            Allowlist.State.AUTHORIZED -> return true
+            Allowlist.State.NOT_LISTED -> "本机未授权：请把设备码发给作者添加授权"
+            Allowlist.State.OFFLINE -> "连接服务器失败：无法读取授权名单，请检查网络后重试"
+        }
+        update { it.copy(error = message, authDialog = true) }
+        return false
+    }
+
     private fun storageRoot(): File =
         getApplication<Application>().getExternalFilesDir(null) ?: getApplication<Application>().filesDir
 
@@ -169,6 +179,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------- importing
 
     fun onFolderPicked(uri: Uri) {
+        if (!requireAuth()) return
         val context = getApplication<Application>()
         update { it.copy(busy = true, progress = 0f, stage = "读取模型文件夹…", error = null) }
         viewModelScope.launch {
@@ -196,6 +207,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSinglePmxPicked(uri: Uri) {
+        if (!requireAuth()) return
         val context = getApplication<Application>()
         update { it.copy(busy = true, progress = 0.1f, stage = "读取 PMX…", error = null) }
         viewModelScope.launch {
@@ -211,6 +223,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectPmx(file: File) {
+        if (!requireAuth()) return
         if (parsedPath == file.absolutePath && parsed != null) return
         update { it.copy(busy = true, progress = 0.2f, stage = "解析 PMX…", selectedPmx = file, error = null) }
         viewModelScope.launch {
@@ -286,25 +299,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ editing
 
-    fun updateName(value: String) = update { it.copy(name = value) }
+    fun updateName(value: String) {
+        if (!requireAuth()) return
+        update { it.copy(name = value) }
+    }
 
     fun regenerateName() {
+        if (!requireAuth()) return
         val file = state.selectedPmx ?: return
         update { it.copy(name = Naming.pinyinName(file.nameWithoutExtension)) }
     }
 
     fun setAutoHeight(enabled: Boolean) {
+        if (!requireAuth()) return
         update { state ->
             if (enabled) state.copy(autoHeight = true, heightText = "%.2f".format(Locale.US, state.estimatedHeight))
             else state.copy(autoHeight = false)
         }
     }
 
-    fun updateHeight(value: String) = update { it.copy(heightText = value, autoHeight = false) }
+    fun updateHeight(value: String) {
+        if (!requireAuth()) return
+        update { it.copy(heightText = value, autoHeight = false) }
+    }
 
-    fun setAdaptThumbs(enabled: Boolean) = update { it.copy(adaptThumbs = enabled) }
+    fun setAdaptThumbs(enabled: Boolean) {
+        if (!requireAuth()) return
+        update { it.copy(adaptThumbs = enabled) }
+    }
 
     fun setSpecialBody(enabled: Boolean) {
+        if (!requireAuth()) return
         val model = parsed ?: run {
             update { it.copy(specialBody = enabled) }
             return
@@ -338,6 +363,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         roles.filter { it.overridden && it.detected != null }.associate { it.role to it.detected!! }
 
     fun setOverride(role: String, bone: String) {
+        if (!requireAuth()) return
         val model = parsed ?: return
         val overrides = state.overridesForDetection().toMutableMap()
         overrides[role] = bone
@@ -345,6 +371,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearOverride(role: String) {
+        if (!requireAuth()) return
         val model = parsed ?: return
         val overrides = state.overridesForDetection().toMutableMap()
         overrides.remove(role)
@@ -352,11 +379,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetOverrides() {
+        if (!requireAuth()) return
         val model = parsed ?: return
         update { it.copy(roles = detectRoles(model, emptyMap())) }
     }
 
     fun saveMapping(uri: Uri) {
+        if (!requireAuth()) return
         val context = getApplication<Application>()
         val overrides = state.overridesForDetection()
         viewModelScope.launch {
@@ -376,6 +405,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadMapping(uri: Uri) {
+        if (!requireAuth()) return
         val context = getApplication<Application>()
         val model = parsed ?: return
         viewModelScope.launch {
@@ -404,17 +434,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             update { it.copy(error = gate.message, authDialog = true) }
             return
         }
-        when (state.auth) {
-            Allowlist.State.AUTHORIZED -> Unit
-            Allowlist.State.NOT_LISTED -> {
-                update { it.copy(error = "本机未授权：请把设备码发给作者添加授权", authDialog = true) }
-                return
-            }
-            Allowlist.State.OFFLINE -> {
-                update { it.copy(error = "连接服务器失败：无法读取授权名单，请检查网络后重试", authDialog = true) }
-                return
-            }
-        }
+        if (!requireAuth()) return
         val model = parsed
         val file = state.selectedPmx
         if (model == null || file == null) {
@@ -489,6 +509,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------------ library
 
     fun deleteEntry(entry: LibraryEntry) {
+        if (!requireAuth()) return
         viewModelScope.launch {
             update { it.copy(snackbar = "正在删除「${entry.character}」…") }
             val result = withContext(Dispatchers.IO) {
@@ -524,6 +545,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun shareEntry(context: Context, entry: LibraryEntry) {
+        if (!requireAuth()) return
         viewModelScope.launch {
             try {
                 val directory = File(entry.packageDir)
@@ -539,6 +561,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 导出到公共下载目录，供 MT 管理器直接浏览/解压。 */
     fun exportForMt(id: String) {
+        if (!requireAuth()) return
         val entry = state.library.firstOrNull { it.id == id }
         if (entry == null) {
             update { it.copy(error = "角色库中没有这个角色") }
@@ -579,6 +602,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // -------------------------------------------------------------------- game
 
     fun pickGameRoot(uri: Uri) {
+        if (!requireAuth()) return
         runCatching { gameStore.rememberRoot(uri) }
             .onFailure { update { state -> state.copy(error = "无法保存目录授权：${it.message}") } }
         update {
@@ -595,6 +619,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rescanGame() {
+        if (!requireAuth()) return
         val uri = state.gameUri ?: return
         update { it.copy(gameBusy = true, gameMessage = null) }
         viewModelScope.launch {
@@ -615,20 +640,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleMap(name: String) = update { current ->
-        current.copy(
-            selectedMaps = if (name in current.selectedMaps) current.selectedMaps - name
-            else current.selectedMaps + name,
-        )
+    fun toggleMap(name: String) {
+        if (!requireAuth()) return
+        update { current ->
+            current.copy(
+                selectedMaps = if (name in current.selectedMaps) current.selectedMaps - name
+                else current.selectedMaps + name,
+            )
+        }
     }
 
-    fun selectAllMaps(all: Boolean) = update { current ->
-        current.copy(selectedMaps = if (all) current.gameMaps.map { it.name }.toSet() else emptySet())
+    fun selectAllMaps(all: Boolean) {
+        if (!requireAuth()) return
+        update { current ->
+            current.copy(selectedMaps = if (all) current.gameMaps.map { it.name }.toSet() else emptySet())
+        }
     }
 
-    fun selectCharacter(id: String) = update { it.copy(selectedCharacterId = id) }
+    fun selectCharacter(id: String) {
+        if (!requireAuth()) return
+        update { it.copy(selectedCharacterId = id) }
+    }
 
     fun applyToGame() {
+        if (!requireAuth()) return
         val uri = state.gameUri
         if (uri == null) {
             update { it.copy(error = "请先选择 OMSI 内容目录（含 maps 与 Humans）") }
@@ -680,6 +715,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreGame() {
+        if (!requireAuth()) return
         val uri = state.gameUri ?: return
         val maps = state.selectedMaps.toList()
         if (maps.isEmpty()) {
@@ -729,7 +765,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun checkAuth() {
         val device = state.deviceCode
         if (device.isBlank()) {
-            update { it.copy(auth = Allowlist.State.OFFLINE, authDetail = "无法读取本机标识") }
+            update { it.copy(auth = Allowlist.State.OFFLINE, authDetail = "无法读取本机标识", authChecked = true) }
             return
         }
         update { it.copy(authBusy = true) }
@@ -739,12 +775,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     authBusy = false,
                     auth = result.state,
+                    authChecked = true,
                     authDetail = when (result.state) {
                         Allowlist.State.AUTHORIZED -> "授权已确认"
                         Allowlist.State.NOT_LISTED -> "名单里没有本机标识"
                         Allowlist.State.OFFLINE -> result.detail.ifBlank { "网络不可用" }
                     },
                 )
+            }
+            if (result.state == Allowlist.State.AUTHORIZED && state.gameUri != null) {
+                rescanGame()
             }
         }
     }

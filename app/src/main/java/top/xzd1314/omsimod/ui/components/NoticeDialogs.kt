@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-private const val STARTUP_TEXT = """OMSI PMX 转换器（Android 版）
+private const val STARTUP_TEXT = """OMSI2司机模型修改工具（Android 版）
 本应用把 PMX 人物模型转换为 OpenOMSI 可读取的人物包（HUM + O3D + 贴图 + 转换报告）。
 
 使用范围

@@ -10,7 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -21,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,11 +46,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import top.xzd1314.omsimod.R
+import top.xzd1314.omsimod.data.Allowlist
 import top.xzd1314.omsimod.ui.components.AuthDialog
 import top.xzd1314.omsimod.ui.components.ModelNoticeDialog
 import top.xzd1314.omsimod.ui.components.StartupNoticeDialog
@@ -149,6 +163,7 @@ fun OmsimodApp(viewModel: AppViewModel) {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
+        Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = state.tab,
             transitionSpec = {
@@ -205,6 +220,17 @@ fun OmsimodApp(viewModel: AppViewModel) {
                 )
             }
         }
+        if (!state.authChecked || state.auth != Allowlist.State.AUTHORIZED) {
+            AuthLockOverlay(
+                state = state,
+                viewModel = viewModel,
+                checking = !state.authChecked,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            )
+        }
+        }
     }
 
     if (state.startupNotice) {
@@ -224,5 +250,62 @@ fun OmsimodApp(viewModel: AppViewModel) {
 
     state.noticeText?.let { comment ->
         ModelNoticeDialog(text = comment, onAccept = viewModel::acknowledgeNotice)
+    }
+}
+
+/** 未授权时覆盖在页面内容之上：可以进入应用和切页，但所有功能不可用。 */
+@Composable
+private fun AuthLockOverlay(
+    state: UiState,
+    viewModel: AppViewModel,
+    checking: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .clickable(enabled = !checking) { viewModel.openAuthDialog(true) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (checking) {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(16.dp))
+                Text("正在检查授权…", style = MaterialTheme.typography.bodyLarge)
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_pan_tool_alt),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("本机未授权", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    when (state.auth) {
+                        Allowlist.State.NOT_LISTED -> "本机设备码不在授权名单中，所有功能暂不可用。请把下面的设备码发给作者添加授权。"
+                        else -> "无法拉取授权名单，所有功能暂不可用。请检查网络后重新检测。"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    state.deviceCode,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { viewModel.checkAuth() }, enabled = !state.authBusy) {
+                    Text(if (state.authBusy) "检测中…" else "重新检测")
+                }
+                TextButton(onClick = { viewModel.openAuthDialog(true) }) { Text("查看授权详情") }
+            }
+        }
     }
 }
