@@ -81,7 +81,7 @@ class Exporter {
     }
 
     companion object {
-        const val VERSION = "0.7.8-mobile1"
+        const val VERSION = "0.7.11-mobile1"
 
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -94,6 +94,14 @@ class Exporter {
                 }
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        /** PMX 贴图表里可能残留只有扩展名的空条目（如 tex\.png），按无贴图处理。 */
+        fun isBrokenTextureEntry(relative: String): Boolean {
+            val name = relative.replace('\\', '/').substringAfterLast('/')
+            if (name.isEmpty()) return true
+            val dot = name.indexOf('.')
+            return dot == 0 || (dot > 0 && name.substring(0, dot).isBlank())
         }
 
         fun resolveTexture(root: File, relative: String): File {
@@ -193,11 +201,18 @@ class Exporter {
         }
 
         // Check all textures before touching the destination directory.
-        val sources = HashMap<Int, File>()
+        val sources = HashMap<Int, File?>()
         for (material in model.materials) {
             if (material.texture >= 0 && material.diffuse[3] > 0f) {
                 val relative = model.textures[material.texture]
-                sources[material.texture] = resolveTexture(request.textureRoot, relative)
+                if (isBrokenTextureEntry(relative)) {
+                    model.warnings.add(
+                        "Ignored broken texture entry \"$relative\" on material ${material.name}; rendered with plain tint.",
+                    )
+                    sources[material.texture] = null
+                } else {
+                    sources[material.texture] = resolveTexture(request.textureRoot, relative)
+                }
             }
         }
 
