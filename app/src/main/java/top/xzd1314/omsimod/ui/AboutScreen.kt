@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,13 +23,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import top.xzd1314.omsimod.BuildConfig
 import top.xzd1314.omsimod.R
 import top.xzd1314.omsimod.core.Exporter
+import top.xzd1314.omsimod.data.Allowlist
+import top.xzd1314.omsimod.data.Guard
 import top.xzd1314.omsimod.ui.components.KeyValueRow
 import top.xzd1314.omsimod.ui.components.SectionCard
 import top.xzd1314.omsimod.ui.components.StatusBanner
@@ -51,6 +57,7 @@ fun AboutScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     LazyColumn(
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -68,6 +75,31 @@ fun AboutScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item {
+            SectionCard(title = "授权", iconRes = R.drawable.ic_pan_tool_alt) {
+                val device = state.deviceCode.ifBlank { Guard.deviceId(context) }
+                KeyValueRow(
+                    "授权状态",
+                    when {
+                        !state.authChecked -> "正在检测…"
+                        state.auth == Allowlist.State.AUTHORIZED -> "已授权"
+                        state.auth == Allowlist.State.NOT_LISTED -> "未授权（不在名单中）"
+                        else -> "未授权（无法拉取名单）"
+                    },
+                )
+                KeyValueRow("本机设备码", device)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(device)) }) { Text("复制设备码") }
+                    OutlinedButton(onClick = { viewModel.checkAuth() }, enabled = !state.authBusy) {
+                        Text(if (state.authBusy) "检测中…" else "重新检测")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { viewModel.openAuthDialog(true) }) { Text("查看授权详情") }
             }
         }
 

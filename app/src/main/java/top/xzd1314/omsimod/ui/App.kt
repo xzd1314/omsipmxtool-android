@@ -220,7 +220,7 @@ fun OmsimodApp(viewModel: AppViewModel) {
                 )
             }
         }
-        if (!state.authChecked || state.auth != Allowlist.State.AUTHORIZED) {
+        if (state.tab != Tab.ABOUT && (!state.authChecked || state.auth != Allowlist.State.AUTHORIZED)) {
             AuthLockOverlay(
                 state = state,
                 viewModel = viewModel,
