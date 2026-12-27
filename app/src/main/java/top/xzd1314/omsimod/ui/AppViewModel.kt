@@ -96,6 +96,7 @@ data class UiState(
     val authDialog: Boolean = false,
     val authBusy: Boolean = false,
     val authChecked: Boolean = false,
+    val singleImport: Boolean = false,
     val crashTrace: String? = null,
     val tampered: Boolean = false,
     val dynamicColor: Boolean = true,
@@ -193,6 +194,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 update {
                     it.copy(
                         importDir = result.directory,
+                        singleImport = false,
                         pmxFiles = result.pmxFiles,
                         importedBytes = result.bytes,
                         importedFiles = result.fileCount,
@@ -209,12 +211,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun onSinglePmxPicked(uri: Uri) {
         if (!requireAuth()) return
         val context = getApplication<Application>()
-        update { it.copy(busy = true, progress = 0.1f, stage = "读取 PMX…", error = null) }
+        update { it.copy(busy = true, progress = 0.1f, stage = "读取 PMX 与同目录贴图…", error = null) }
         viewModelScope.launch {
             try {
-                val target = File(storageRoot(), "imports/single-${System.currentTimeMillis()}.pmx")
-                withContext(Dispatchers.IO) { Saf.importDocument(context, uri, target) }
-                update { it.copy(pmxFiles = listOf(target), importDir = target.parentFile) }
+                val dir = File(storageRoot(), "imports/single-${System.currentTimeMillis()}")
+                val target = withContext(Dispatchers.IO) { Saf.importDocumentWithSiblings(context, uri, dir) }
+                val pmxFiles = withContext(Dispatchers.IO) { Saf.listPmx(dir) }.ifEmpty { listOf(target) }
+                update { it.copy(pmxFiles = pmxFiles, importDir = dir, singleImport = true) }
                 selectPmx(target)
             } catch (exc: Throwable) {
                 update { it.copy(busy = false, error = exc.message ?: "读取失败", stage = "") }
@@ -501,7 +504,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (exc: Throwable) {
-                update { it.copy(busy = false, stage = "", error = exc.message ?: "转换失败") }
+                val raw = exc.message ?: "转换失败"
+                val hint = if (state.singleImport && raw.startsWith("Missing texture:")) {
+                    "$raw（单文件模式未能带入同目录贴图，请改用「选择模型文件夹」选整个模型文件夹）"
+                } else raw
+                update { it.copy(busy = false, stage = "", error = hint) }
             }
         }
     }

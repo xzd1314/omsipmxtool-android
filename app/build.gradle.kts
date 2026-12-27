@@ -12,8 +12,8 @@ android {
         applicationId = "top.xzd1314.omsimod"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.7.11-mobile1"
+        versionCode = 18
+        versionName = "0.7.12-mobile1"
     }
 
     val releaseKeystore = rootProject.file(System.getenv("OMSIMOD_KEYSTORE") ?: "keystore/omsimod-release.jks")

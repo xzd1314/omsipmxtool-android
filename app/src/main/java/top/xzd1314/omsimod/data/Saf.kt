@@ -4,6 +4,9 @@ package top.xzd1314.omsimod.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import top.xzd1314.omsimod.core.ConversionException
@@ -64,6 +67,72 @@ object Saf {
             destination.outputStream().use { output -> input.copyTo(output) }
         } ?: throw ConversionException("无法读取所选文件")
         return destination
+    }
+
+    /**
+     * 单文件选择：复制 PMX 的同时，尽力把它所在的整个文件夹（tex 贴图等）一并复制过来。
+     * 系统文件选择器给的 content:// 若指向本机外部存储，可反解出真实路径；
+     * 解析不了时退化为只导入 PMX 本身（无贴图模型仍可转换）。
+     */
+    fun importDocumentWithSiblings(context: Context, uri: Uri, destinationDir: File): File {
+        destinationDir.deleteRecursively()
+        destinationDir.mkdirs()
+        val display = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "model.pmx"
+        val safeName = display.replace('/', '_').replace('\\', '_').trim(' ', '.')
+        val target = File(destinationDir, safeName)
+        importDocument(context, uri, target)
+        val sourceParent = externalParent(context, uri)
+        if (sourceParent != null && sourceParent.isDirectory && sourceParent.canRead()) {
+            copySiblings(sourceParent, destinationDir, skip = target.name)
+        }
+        return target
+    }
+
+    private fun externalParent(context: Context, uri: Uri): File? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        val volume = docId.substringBefore(':', "")
+        val relative = docId.substringAfter(':', "")
+        if (relative.isBlank()) return null
+        val root: File = when {
+            volume.equals("primary", ignoreCase = true) -> Environment.getExternalStorageDirectory()
+            volume.isBlank() -> return null
+            else -> File("/storage", volume)
+        }
+        val document = File(root, relative)
+        return document.parentFile
+    }
+
+    private fun copySiblings(source: File, destination: File, skip: String) {
+        val stack = ArrayDeque<Pair<File, File>>()
+        stack.add(source to destination)
+        var copied = 0
+        while (stack.isNotEmpty() && copied < 400) {
+            val (from, to) = stack.removeFirst()
+            val children = from.listFiles() ?: continue
+            for (child in children) {
+                val name = child.name ?: continue
+                if (name.startsWith(".")) continue
+                if (child.isDirectory) {
+                    if (child.name.equals("__MACOSX", ignoreCase = true)) continue
+                    val dir = File(to, name).apply { mkdirs() }
+                    stack.add(child to dir)
+                } else if (child.isFile && child.name != skip && child.length() <= 256L * 1024 * 1024) {
+                    runCatching {
+                        child.inputStream().use { input ->
+                            File(to, name).outputStream().use { output -> input.copyTo(output) }
+                        }
+                        copied++
+                    }
+                }
+            }
+        }
     }
 
     fun listPmx(root: File): List<File> =
